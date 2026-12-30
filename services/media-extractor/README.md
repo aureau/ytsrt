@@ -3,8 +3,8 @@
 downloads youtube audio with `yt-dlp`, normalizes with `ffmpeg`, and splits into
 time-based wav chunks (offsets preserved for srt merge).
 
-this is the piece workers cannot run natively. docker image is included for later
-cloudflare containers / fly / railway deployment; local CLI works today.
+this is the piece workers cannot run natively. the same image can run as a private
+cloudflare container. the desktop CLI and native helper also use this package.
 
 ## chrome native messaging (recommended for personal use)
 
@@ -47,3 +47,26 @@ npm run dev -w @youtube-srt/media-extractor
 docker build -t youtube-srt-media-extractor services/media-extractor
 docker run --rm -p 8790:8790 youtube-srt-media-extractor
 ```
+
+## Cloudflare Containers
+
+Cloudflare Containers runs the extractor when a job arrives. On Workers Paid,
+use the existing Worker, D1 database, R2 bucket, and queue. The private
+container has no public HTTP route. The Worker sends URL jobs to it through a
+Durable Object and the extractor uploads chunks back to the Worker.
+
+From the repository root, with Wrangler signed in and Docker running:
+
+```bash
+npx wrangler secret put YTSRT_JOB_TOKEN --config apps/worker/wrangler.jsonc
+npm run deploy:containers -w @youtube-srt/worker
+```
+
+Choose a strong random `YTSRT_JOB_TOKEN` and save it in your password manager.
+Subline prompts for it the first time it starts a URL job. `/health` reports
+`extractorConfigured` and `requiresJobToken`. The desktop helper's multipart
+upload flow uses its existing endpoints.
+
+The deploy script generates an opt-in Wrangler configuration from the existing
+Worker configuration. For a Git-connected deployment, the same command can
+run in [Cloudflare Workers Builds](https://developers.cloudflare.com/containers/guides/deploy/#deploy-with-workers-builds).
