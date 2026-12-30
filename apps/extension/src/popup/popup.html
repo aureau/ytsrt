@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>YouTube SRT</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="popup">
+      <header class="header">
+        <div class="brand">
+          <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="4" y="6" width="16" height="2.4" rx="1.2" />
+            <rect x="4" y="11" width="12" height="2.4" rx="1.2" opacity="0.7" />
+            <rect x="4" y="16" width="14" height="2.4" rx="1.2" opacity="0.45" />
+          </svg>
+          <span class="brand-word">youtube srt</span>
+        </div>
+        <h1>Transcribe this tab</h1>
+        <p class="intro">Turn the current YouTube video into an SRT subtitle file.</p>
+      </header>
+
+      <section id="usage-root" class="usage-root" aria-label="Daily usage"></section>
+
+      <section class="primary">
+        <button id="primary-action" type="button" class="primary-action" data-state="empty" disabled>
+          <span class="primary-action-icon" aria-hidden="true">▶</span>
+          <span class="primary-action-body">
+            <span id="primary-action-text" class="primary-action-text">Open a YouTube video</span>
+            <span id="primary-action-meta" class="primary-action-meta">Then click to start</span>
+          </span>
+          <span id="primary-action-cta" class="primary-action-cta" aria-hidden="true">Transcribe</span>
+        </button>
+        <div class="sync-row">
+          <button id="download" type="button" class="ghost" hidden>Download SRT</button>
+          <button id="clear" type="button" class="ghost" hidden>Clear</button>
+        </div>
+      </section>
+
+      <section class="secondary">
+        <details class="disclosure">
+          <summary>Video URL</summary>
+          <div class="disclosure-row">
+            <input id="url" type="text" readonly placeholder="no video detected" />
+          </div>
+        </details>
+
+        <details class="disclosure">
+          <summary>Settings</summary>
+          <div class="disclosure-stack">
+            <label class="field-label" for="api-base">API base URL</label>
+            <div class="disclosure-row">
+              <input id="api-base" type="url" />
+              <button id="save-settings" type="button" class="ghost">Save</button>
+            </div>
+            <label class="check">
+              <input id="cap-180" type="checkbox" />
+              Cap download at 3 minutes (dev)
+            </label>
+            <p id="ext-id" class="hint"></p>
+            <p id="worker-version" class="hint">Worker: checking…</p>
+            <button id="test-native" type="button" class="ghost">Test local helper</button>
+          </div>
+        </details>
+      </section>
+
+      <footer class="footer">
+        <div class="progress-track" aria-hidden="true">
+          <div id="progress-bar" class="progress-bar"></div>
+        </div>
+        <p id="status" class="status" aria-live="polite"></p>
+        <p class="hint">Local helper auto-starts · Whisper on Cloudflare · closes when done</p>
+      </footer>
+    </main>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

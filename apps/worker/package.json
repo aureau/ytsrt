@@ -1,0 +1,24 @@
+{
+  "name": "@youtube-srt/worker",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "deploy:verify": "node scripts/deploy-verify.mjs",
+    "setup:cf": "node scripts/setup-cf.mjs",
+    "db:migrate:local": "wrangler d1 migrations apply youtube-srt-jobs --local",
+    "db:migrate:remote": "wrangler d1 migrations apply youtube-srt-jobs --remote",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "cf-typegen": "wrangler types"
+  },
+  "dependencies": {
+    "@youtube-srt/shared": "0.0.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250719.0",
+    "typescript": "^5.8.3",
+    "wrangler": "^4.26.0"
+  }
+}

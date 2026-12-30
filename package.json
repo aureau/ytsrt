@@ -1,0 +1,24 @@
+{
+  "name": "youtube-srt-extension",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "services/*"
+  ],
+  "scripts": {
+    "dev:worker": "npm run db:migrate:local -w @youtube-srt/worker && npm run dev -w @youtube-srt/worker",
+    "build:extension": "npm run build -w @youtube-srt/extension",
+    "spike": "node scripts/spike-transcribe.mjs",
+    "temp:youtube": "python3 temp/youtube_to_srt.py",
+    "temp:chunk": "python3 temp/chunk_job.py",
+    "extract:job": "npm run submit -w @youtube-srt/media-extractor --",
+    "setup:cf": "npm run setup:cf -w @youtube-srt/worker",
+    "test": "npm run test -w @youtube-srt/shared && npm run test -w @youtube-srt/media-extractor",
+    "typecheck": "npm run typecheck -w @youtube-srt/shared && npm run typecheck -w @youtube-srt/worker && npm run typecheck -w @youtube-srt/extension"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

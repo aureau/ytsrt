@@ -1,0 +1,49 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "youtube-srt-worker",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-07-24",
+  "compatibility_flags": ["nodejs_compat"],
+  "ai": {
+    "binding": "AI",
+    "remote": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "youtube-srt-jobs",
+      "database_id": "1c8dd68d-81fa-49e7-b5e1-68948b9c770d",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "MEDIA",
+      "bucket_name": "youtube-srt-media"
+    }
+  ],
+  "queues": {
+    "producers": [
+      {
+        "binding": "JOB_QUEUE",
+        "queue": "youtube-srt-jobs"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "youtube-srt-jobs",
+        "max_batch_size": 1,
+        "max_retries": 5,
+        "max_batch_timeout": 1,
+        "retry_delay": 10
+      }
+    ]
+  },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1
+  },
+  "vars": {
+    "PUBLIC_BASE_URL": "https://youtube-srt-worker.peers.workers.dev"
+  }
+}

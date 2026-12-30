@@ -1,0 +1,41 @@
+{
+  "manifest_version": 3,
+  "name": "YouTube SRT",
+  "description": "Transcribe the current YouTube video to an SRT subtitle file.",
+  "version": "0.2.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvA/O0oABjL5zmthI/SrsGDxGArlIKupRfkJ2899V5Og62/aio7q8YniioR6pF2iLS/S1AUkJFQ74KHP16UWzVGUIgBgfPJeEYVGBWyTLYkGJHPgY4u+ewikHbsyCZNq2wRZs25KLb/M8m6mxay/i1YBHRF7SAF7Sma1b40rzh5glZedxSqLtvVD5LSthw0IPPSlgBFmkyTfs5DMYNIx/46y3d7c1LaVPrmeHH/L0bQH44inHOUEVMLJo1oAGnjgOQacwe3Dq+zWLFRzkB/k/U1IXnA2mVENkMq1ZDhaXB0swStEVCPhcWHzGihE7HfS1sT7xT9pKrkYQjep39Kd7TQIDAQAB",
+  "action": {
+    "default_title": "YouTube SRT",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": [
+    "activeTab",
+    "storage",
+    "downloads",
+    "alarms",
+    "scripting",
+    "notifications",
+    "nativeMessaging"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:8787/*",
+    "http://localhost:8787/*",
+    "https://youtube-srt-worker.peers.workers.dev/*",
+    "https://www.youtube.com/*",
+    "https://youtu.be/*"
+  ]
+}
