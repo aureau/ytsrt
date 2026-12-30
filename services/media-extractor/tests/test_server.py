@@ -1,3 +1,4 @@
+import json
 import os
 import unittest
 from unittest.mock import patch
@@ -23,8 +24,10 @@ class ExtractJobTests(unittest.TestCase):
 
     def test_wait_path_reports_upload_result_and_releases_the_job(self):
         tasks = BackgroundTasks()
-        with patch.object(server, "_run_extract_for_job", side_effect=[False, True]) as run:
-            self.assertEqual(server.extract_for_job(self.job, tasks, wait=True).status_code, 502)
+        with patch.object(server, "_run_extract_for_job", side_effect=["Audio unavailable.", None]) as run:
+            failed = server.extract_for_job(self.job, tasks, wait=True)
+            self.assertEqual(failed.status_code, 502)
+            self.assertEqual(json.loads(failed.body), {"completed": False, "error": "Audio unavailable."})
             self.assertEqual(server.extract_for_job(self.job, tasks, wait=True).status_code, 200)
             self.assertEqual(run.call_count, 2)
         self.assertEqual(tasks.tasks, [])
@@ -43,7 +46,7 @@ class ExtractJobTests(unittest.TestCase):
             "EXTRACTOR_TOKEN": "test-secret",
             "WORKER_BASE_URL": self.job.workerBaseUrl,
         }
-        with patch.dict(os.environ, hosted), patch.object(server, "_run_extract_for_job", return_value=True) as run:
+        with patch.dict(os.environ, hosted), patch.object(server, "_run_extract_for_job", return_value=None) as run:
             self.assertEqual(server.health()["ok"], True)
             with self.assertRaises(server.HTTPException) as rejected:
                 server.extract_for_job(self.job, BackgroundTasks(), authorization="")

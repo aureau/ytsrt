@@ -126,7 +126,7 @@ def _upload_chunks_to_worker(worker_base: str, job_id: str, result) -> None:
         expected_chunk_count=len(chunks),
     )
 
-def _run_extract_for_job(body: ExtractForJobRequest) -> bool:
+def _run_extract_for_job(body: ExtractForJobRequest) -> str | None:
     tmp = None
     try:
         url = normalize_youtube_url(body.url)
@@ -141,11 +141,13 @@ def _run_extract_for_job(body: ExtractForJobRequest) -> bool:
             body.jobId,
             len(result.chunks),
         )
-        return True
+        return None
     except Exception as exc:  # noqa: BLE001
         logger.exception("extract-for-job error jobId=%s", body.jobId)
-        _fail_job(body.workerBaseUrl, body.jobId, str(exc))
-        return False
+        message = str(exc) or "Audio extraction failed."
+        if not _on_render():
+            _fail_job(body.workerBaseUrl, body.jobId, message)
+        return message
     finally:
         if tmp is not None:
             tmp.cleanup()
@@ -192,8 +194,10 @@ def extract_for_job(
                 return JSONResponse({"inProgress": True}, status_code=409)
             running_jobs.add(body.jobId)
         try:
-            ok = _run_extract_for_job(body)
-            return JSONResponse({"completed": ok}, status_code=200 if ok else 502)
+            error = _run_extract_for_job(body)
+            if error is not None:
+                return JSONResponse({"completed": False, "error": error}, status_code=502)
+            return JSONResponse({"completed": True})
         finally:
             with jobs_lock:
                 running_jobs.remove(body.jobId)

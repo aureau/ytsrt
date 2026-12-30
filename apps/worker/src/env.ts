@@ -67,7 +67,7 @@ export const WHISPER_MODEL = "@cf/openai/whisper-large-v3-turbo" as const;
  * Bump on every worker deploy that clients must pick up.
  * Surfaced on GET /health and the X-Youtube-Srt-Version response header.
  */
-export const WORKER_VERSION = "2026.12.30.2";
+export const WORKER_VERSION = "2026.12.30.3";
 
 /** Capability flags clients can require before uploading. */
 export const WORKER_FEATURES = [

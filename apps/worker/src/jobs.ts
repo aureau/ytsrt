@@ -354,7 +354,15 @@ export async function processExtractionJob(
         chunkSeconds: message.chunkSeconds,
       }),
     });
-    await response.body?.cancel();
+    if (response.status === 502 && response.headers.get("content-type")?.includes("application/json")) {
+      const failure = (await response.json()) as { completed?: boolean; error?: unknown } | null;
+      if (failure?.completed === false && typeof failure.error === "string" && failure.error.trim()) {
+        await markExtractionFailed(env.DB, message.jobId, failure.error.trim().slice(0, 1000));
+        return;
+      }
+    } else {
+      await response.body?.cancel();
+    }
     if (!response.ok) throw new Error(`Audio extractor returned HTTP ${response.status}.`);
     if ((await getJob(env.DB, message.jobId))?.status === "extracting") {
       throw new Error("The extractor finished before any transcription was queued.");
