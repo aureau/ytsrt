@@ -1,7 +1,7 @@
 import { normalizeYoutubeUrl } from "@youtube-srt/shared";
-import type { Env } from "./env";
+import type { Env, JobQueueMessage } from "./env";
 import { DEFAULT_CHUNK_SECONDS } from "./env";
-import { getJob, insertChunk, insertJob, listChunks, publicJob, setJobStatus } from "./db";
+import { getJob, insertChunk, insertJob, listChunks, markExtractionFailed, publicJob, setJobStatus } from "./db";
 import { chunkAudioKey, json, newJobId } from "./util";
 
 type UploadedChunk = {
@@ -256,12 +256,17 @@ async function handleCreateJobFromUrl(
   env: Env,
   ctx: ExecutionContext,
 ): Promise<Response> {
-  const extractorBase = env.EXTRACTOR_URL?.replace(/\/$/, "");
-  if (!extractorBase) {
+  if (!env.MEDIA_EXTRACTOR && !env.EXTRACTOR_URL) {
     return json({ error: "media extractor is not configured (EXTRACTOR_URL)" }, 503);
   }
   if (!env.PUBLIC_BASE_URL) {
     return json({ error: "PUBLIC_BASE_URL is not configured" }, 503);
+  }
+  if (env.MEDIA_EXTRACTOR && !env.YTSRT_JOB_TOKEN) {
+    return json({ error: "Set YTSRT_JOB_TOKEN before enabling the hosted extractor" }, 503);
+  }
+  if (env.YTSRT_JOB_TOKEN && request.headers.get("Authorization") !== `Bearer ${env.YTSRT_JOB_TOKEN}`) {
+    return json({ error: "A valid transcription token is required" }, 401);
   }
 
   let body: { url?: string; maxSeconds?: number; chunkSeconds?: number };
@@ -296,10 +301,56 @@ async function handleCreateJobFromUrl(
     sourceUrl: url,
   });
 
-  ctx.waitUntil(dispatchExtraction(env, jobId, url, { maxSeconds, chunkSeconds }));
+  if (env.MEDIA_EXTRACTOR) {
+    try {
+      await env.JOB_QUEUE.send({ type: "extract_job", jobId, url, maxSeconds, chunkSeconds });
+    } catch {
+      const error = "Could not queue the audio extraction.";
+      await markExtractionFailed(env.DB, jobId, error);
+      return json({ error }, 503);
+    }
+  } else {
+    ctx.waitUntil(dispatchExtraction(env, jobId, url, { maxSeconds, chunkSeconds }));
+  }
 
   const job = await getJob(env.DB, jobId);
   return json({ job: publicJob(job!) }, 202);
+}
+
+export async function processExtractionJob(
+  env: Env,
+  message: Extract<JobQueueMessage, { type: "extract_job" }>,
+  attempt: number,
+): Promise<void> {
+  const job = await getJob(env.DB, message.jobId);
+  if (job?.status !== "extracting") return;
+
+  try {
+    if (!env.MEDIA_EXTRACTOR || !env.PUBLIC_BASE_URL) {
+      throw new Error("The Cloudflare audio extractor is not configured.");
+    }
+    const extractor = env.MEDIA_EXTRACTOR.getByName("youtube-srt");
+    const response = await extractor.fetch("http://extractor/extract-for-job", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        jobId: message.jobId,
+        url: message.url,
+        workerBaseUrl: env.PUBLIC_BASE_URL,
+        maxSeconds: message.maxSeconds,
+        chunkSeconds: message.chunkSeconds,
+      }),
+    });
+    await response.body?.cancel();
+    if (!response.ok) throw new Error(`Audio extractor returned HTTP ${response.status}.`);
+    if ((await getJob(env.DB, message.jobId))?.status === "extracting") {
+      throw new Error("The extractor finished before any transcription was queued.");
+    }
+  } catch (error) {
+    if ((await getJob(env.DB, message.jobId))?.status !== "extracting") return;
+    if (attempt < 5) throw error;
+    await markExtractionFailed(env.DB, message.jobId, error instanceof Error ? error.message : "Audio extraction failed.");
+  }
 }
 
 export async function handleCreateJob(
@@ -383,10 +434,6 @@ export async function handleFailJob(request: Request, env: Env, jobId: string): 
   if (!job) {
     return json({ error: "job not found" }, 404);
   }
-  if (job.status === "completed") {
-    return json({ error: "job already completed" }, 409);
-  }
-
   let message = "extraction failed";
   try {
     const body = (await request.json()) as { error?: string };
@@ -397,7 +444,9 @@ export async function handleFailJob(request: Request, env: Env, jobId: string): 
     // keep default message
   }
 
-  await setJobStatus(env.DB, jobId, "failed", { error: message });
+  if (!(await markExtractionFailed(env.DB, jobId, message))) {
+    return json({ error: "job is not awaiting extraction" }, 409);
+  }
   const updated = await getJob(env.DB, jobId);
   return json({ job: publicJob(updated!) });
 }

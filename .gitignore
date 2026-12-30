@@ -2,6 +2,7 @@ node_modules/
 .tools/
 dist/
 .wrangler/
+apps/worker/wrangler.containers.generated.json
 .dev.vars
 .env
 .env.*

@@ -10,10 +10,12 @@ import {
   handleDownloadSrt,
   handleFailJob,
   handleGetJob,
+  processExtractionJob,
 } from "./jobs";
 import { finalizeJob, processTranscribeChunk, transcribeAudioBuffer } from "./process";
 import { handleGetUsage, recordTranscriptionUsage, resolveAudioSeconds } from "./usage";
 import { json } from "./util";
+export { MediaExtractorContainer } from "./extractor-container";
 
 function withVersionHeaders(response: Response): Response {
   const headers = new Headers(response.headers);
@@ -66,7 +68,9 @@ const handler: ExportedHandler<Env> = {
     for (const message of batch.messages) {
       try {
         const body = message.body as JobQueueMessage;
-        if (body.type === "transcribe_chunk") {
+        if (body.type === "extract_job") {
+          await processExtractionJob(env, body, message.attempts);
+        } else if (body.type === "transcribe_chunk") {
           await processTranscribeChunk(env, body.jobId, body.chunkIndex, {
             queueAttempt: message.attempts,
             maxQueueAttempts: 5,
@@ -99,7 +103,8 @@ async function handleFetch(
       version: WORKER_VERSION,
       features: [...WORKER_FEATURES],
       model: WHISPER_MODEL,
-      extractorConfigured: Boolean(env.EXTRACTOR_URL && env.PUBLIC_BASE_URL),
+      extractorConfigured: Boolean(env.PUBLIC_BASE_URL && (env.MEDIA_EXTRACTOR ? env.YTSRT_JOB_TOKEN : env.EXTRACTOR_URL)),
+      requiresJobToken: Boolean(env.YTSRT_JOB_TOKEN),
       routes: [
         "GET /health",
         "GET /v1/usage",

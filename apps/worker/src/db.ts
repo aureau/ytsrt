@@ -36,7 +36,8 @@ export async function insertChunk(
     .prepare(
       `INSERT INTO job_chunks
          (job_id, chunk_index, offset_seconds, duration_seconds, status, r2_key, segments_r2_key, error)
-       VALUES (?, ?, ?, ?, 'queued', ?, NULL, NULL)`,
+       VALUES (?, ?, ?, ?, 'queued', ?, NULL, NULL)
+       ON CONFLICT(job_id, chunk_index) DO NOTHING`,
     )
     .bind(
       chunk.jobId,
@@ -114,6 +115,17 @@ export async function setChunkProcessing(
     .bind(jobId, chunkIndex)
     .run();
   await setJobStatus(db, jobId, "processing");
+}
+
+export async function markExtractionFailed(db: D1Database, jobId: string, error: string): Promise<boolean> {
+  const result = await db
+    .prepare(
+      `UPDATE jobs SET status = 'failed', error = ?, updated_at = ?
+       WHERE id = ? AND status = 'extracting'`,
+    )
+    .bind(error, nowIso(), jobId)
+    .run();
+  return result.meta.changes > 0;
 }
 
 export async function markChunkCompleted(
