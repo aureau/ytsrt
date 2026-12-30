@@ -344,7 +344,7 @@ export async function processExtractionJob(
         "content-type": "application/json",
         authorization: `Bearer ${env.EXTRACTOR_TOKEN}`,
       },
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(13 * 60_000),
       body: JSON.stringify({
         jobId: message.jobId,
