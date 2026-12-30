@@ -1,7 +1,7 @@
 import { normalizeYoutubeUrl } from "@youtube-srt/shared";
-import type { Env } from "./env";
+import type { Env, JobQueueMessage } from "./env";
 import { DEFAULT_CHUNK_SECONDS } from "./env";
-import { getJob, insertChunk, insertJob, listChunks, publicJob, setJobStatus } from "./db";
+import { getJob, insertChunk, insertJob, listChunks, markExtractionFailed, publicJob, setJobStatus } from "./db";
 import { chunkAudioKey, json, newJobId } from "./util";
 
 type UploadedChunk = {
@@ -247,8 +247,15 @@ export async function dispatchExtraction(
   } catch (error) {
     const message = error instanceof Error ? error.message : "extractor dispatch failed";
     console.error(JSON.stringify({ event: "extract_dispatch_error", jobId, message }));
-    await setJobStatus(env.DB, jobId, "failed", { error: message });
+    await markExtractionFailed(env.DB, jobId, message);
   }
+}
+
+export function extractorConfigured(env: Env): boolean {
+  return Boolean(
+    env.EXTRACTOR_URL && env.PUBLIC_BASE_URL &&
+    ((!env.EXTRACTOR_TOKEN && !env.YTSRT_JOB_TOKEN) || (env.EXTRACTOR_TOKEN && env.YTSRT_JOB_TOKEN)),
+  );
 }
 
 async function handleCreateJobFromUrl(
@@ -256,12 +263,17 @@ async function handleCreateJobFromUrl(
   env: Env,
   ctx: ExecutionContext,
 ): Promise<Response> {
-  const extractorBase = env.EXTRACTOR_URL?.replace(/\/$/, "");
-  if (!extractorBase) {
+  if (!env.EXTRACTOR_URL) {
     return json({ error: "media extractor is not configured (EXTRACTOR_URL)" }, 503);
   }
   if (!env.PUBLIC_BASE_URL) {
     return json({ error: "PUBLIC_BASE_URL is not configured" }, 503);
+  }
+  if (!extractorConfigured(env)) {
+    return json({ error: "The hosted extractor needs EXTRACTOR_TOKEN and YTSRT_JOB_TOKEN" }, 503);
+  }
+  if (env.YTSRT_JOB_TOKEN && request.headers.get("Authorization") !== `Bearer ${env.YTSRT_JOB_TOKEN}`) {
+    return json({ error: "A valid transcription token is required" }, 401);
   }
 
   let body: { url?: string; maxSeconds?: number; chunkSeconds?: number };
@@ -296,10 +308,62 @@ async function handleCreateJobFromUrl(
     sourceUrl: url,
   });
 
-  ctx.waitUntil(dispatchExtraction(env, jobId, url, { maxSeconds, chunkSeconds }));
+  if (env.EXTRACTOR_TOKEN) {
+    try {
+      await env.JOB_QUEUE.send({ type: "extract_job", jobId, url, maxSeconds, chunkSeconds });
+    } catch {
+      const error = "Could not queue the audio extraction.";
+      await markExtractionFailed(env.DB, jobId, error);
+      return json({ error }, 503);
+    }
+  } else {
+    ctx.waitUntil(dispatchExtraction(env, jobId, url, { maxSeconds, chunkSeconds }));
+  }
 
   const job = await getJob(env.DB, jobId);
   return json({ job: publicJob(job!) }, 202);
+}
+
+export async function processExtractionJob(
+  env: Env,
+  message: Extract<JobQueueMessage, { type: "extract_job" }>,
+  attempt: number,
+): Promise<void> {
+  const job = await getJob(env.DB, message.jobId);
+  if (job?.status !== "extracting") return;
+
+  try {
+    if (!env.EXTRACTOR_URL || !env.EXTRACTOR_TOKEN || !env.PUBLIC_BASE_URL) {
+      throw new Error("The hosted audio extractor is not configured.");
+    }
+    const target = new URL("/extract-for-job?wait=true", env.EXTRACTOR_URL);
+    if (target.protocol !== "https:") throw new Error("The hosted audio extractor requires HTTPS.");
+    const response = await fetch(target, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${env.EXTRACTOR_TOKEN}`,
+      },
+      redirect: "error",
+      signal: AbortSignal.timeout(13 * 60_000),
+      body: JSON.stringify({
+        jobId: message.jobId,
+        url: message.url,
+        workerBaseUrl: env.PUBLIC_BASE_URL,
+        maxSeconds: message.maxSeconds,
+        chunkSeconds: message.chunkSeconds,
+      }),
+    });
+    await response.body?.cancel();
+    if (!response.ok) throw new Error(`Audio extractor returned HTTP ${response.status}.`);
+    if ((await getJob(env.DB, message.jobId))?.status === "extracting") {
+      throw new Error("The extractor finished before any transcription was queued.");
+    }
+  } catch (error) {
+    if ((await getJob(env.DB, message.jobId))?.status !== "extracting") return;
+    if (attempt < 5) throw error;
+    await markExtractionFailed(env.DB, message.jobId, error instanceof Error ? error.message : "Audio extraction failed.");
+  }
 }
 
 export async function handleCreateJob(
@@ -373,7 +437,7 @@ export async function handleAttachChunks(
   } catch (error) {
     const message = error instanceof Error ? error.message : "failed to attach chunks";
     console.error(JSON.stringify({ event: "attach_chunks_error", jobId, message }));
-    await setJobStatus(env.DB, jobId, "failed", { error: message });
+    await markExtractionFailed(env.DB, jobId, message);
     return json({ error: message }, 400);
   }
 }
@@ -383,10 +447,6 @@ export async function handleFailJob(request: Request, env: Env, jobId: string): 
   if (!job) {
     return json({ error: "job not found" }, 404);
   }
-  if (job.status === "completed") {
-    return json({ error: "job already completed" }, 409);
-  }
-
   let message = "extraction failed";
   try {
     const body = (await request.json()) as { error?: string };
@@ -397,7 +457,9 @@ export async function handleFailJob(request: Request, env: Env, jobId: string): 
     // keep default message
   }
 
-  await setJobStatus(env.DB, jobId, "failed", { error: message });
+  if (!(await markExtractionFailed(env.DB, jobId, message))) {
+    return json({ error: "job is not awaiting extraction" }, 409);
+  }
   const updated = await getJob(env.DB, jobId);
   return json({ job: publicJob(updated!) });
 }

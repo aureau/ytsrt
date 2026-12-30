@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: youtube-srt-extractor
+    runtime: docker
+    plan: free
+    rootDir: services/media-extractor
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: EXTRACTOR_TOKEN
+        sync: false
+      - key: WORKER_BASE_URL
+        value: https://youtube-srt-worker.peers.workers.dev

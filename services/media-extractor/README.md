@@ -47,3 +47,24 @@ npm run dev -w @youtube-srt/media-extractor
 docker build -t youtube-srt-media-extractor services/media-extractor
 docker run --rm -p 8790:8790 youtube-srt-media-extractor
 ```
+
+## Render Free
+
+Deploy the root `render.yaml` as a Render Blueprint or create a Free Docker
+web service with `services/media-extractor` as its root and `/health` as its
+health check. Set `EXTRACTOR_TOKEN` to a strong random value and
+`WORKER_BASE_URL` to the public HTTPS origin of your transcription Worker.
+The Render service requires the bearer token and accepts callbacks only to
+that Worker. The local file and extraction routes are disabled on Render.
+
+Store the same `EXTRACTOR_TOKEN` on the Worker. Set `EXTRACTOR_URL` to the
+Render service's HTTPS URL, and set a separate `YTSRT_JOB_TOKEN` for Subline.
+These are Worker secrets installed with Wrangler or the Cloudflare dashboard.
+Deploy the Worker with its usual `wrangler.jsonc` config. Subline 0.2.8 or
+newer prompts for the device token when starting its first job. The Render
+service token stays between the Worker and Render.
+
+Render's Free service sleeps when idle. The Worker uses its queue for
+authenticated extraction so it can wait for the service to wake and retry a
+failed connection. Test using an authorized Spanish speech video before
+connecting the service to Subline.

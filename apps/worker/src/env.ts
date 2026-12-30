@@ -7,6 +7,10 @@ export interface Env {
   DB: D1Database;
   MEDIA: R2Bucket;
   JOB_QUEUE: Queue<JobQueueMessage>;
+  /** Bearer token for requests from the Worker to the hosted extractor. */
+  EXTRACTOR_TOKEN?: string;
+  /** Device token for starting jobs through the hosted extractor. */
+  YTSRT_JOB_TOKEN?: string;
   /** Base URL for the media-extractor service (local or container). */
   EXTRACTOR_URL?: string;
   /** Public base URL of this worker, sent to the extractor for chunk upload callbacks. */
@@ -17,6 +21,13 @@ export type JobStatus = "extracting" | "queued" | "processing" | "completed" | "
 export type ChunkStatus = "queued" | "processing" | "completed" | "failed";
 
 export type JobQueueMessage =
+  | {
+      type: "extract_job";
+      jobId: string;
+      url: string;
+      maxSeconds?: number;
+      chunkSeconds: number;
+    }
   | {
       type: "transcribe_chunk";
       jobId: string;
@@ -56,7 +67,7 @@ export const WHISPER_MODEL = "@cf/openai/whisper-large-v3-turbo" as const;
  * Bump on every worker deploy that clients must pick up.
  * Surfaced on GET /health and the X-Youtube-Srt-Version response header.
  */
-export const WORKER_VERSION = "2026.08.03.1";
+export const WORKER_VERSION = "2026.12.30.2";
 
 /** Capability flags clients can require before uploading. */
 export const WORKER_FEATURES = [

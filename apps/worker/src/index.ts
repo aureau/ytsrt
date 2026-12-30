@@ -5,11 +5,13 @@ import {
 import type { Env, JobQueueMessage } from "./env";
 import { WHISPER_MODEL, WORKER_FEATURES, WORKER_VERSION } from "./env";
 import {
+  extractorConfigured,
   handleAttachChunks,
   handleCreateJob,
   handleDownloadSrt,
   handleFailJob,
   handleGetJob,
+  processExtractionJob,
 } from "./jobs";
 import { finalizeJob, processTranscribeChunk, transcribeAudioBuffer } from "./process";
 import { handleGetUsage, recordTranscriptionUsage, resolveAudioSeconds } from "./usage";
@@ -66,7 +68,9 @@ const handler: ExportedHandler<Env> = {
     for (const message of batch.messages) {
       try {
         const body = message.body as JobQueueMessage;
-        if (body.type === "transcribe_chunk") {
+        if (body.type === "extract_job") {
+          await processExtractionJob(env, body, message.attempts);
+        } else if (body.type === "transcribe_chunk") {
           await processTranscribeChunk(env, body.jobId, body.chunkIndex, {
             queueAttempt: message.attempts,
             maxQueueAttempts: 5,
@@ -99,7 +103,8 @@ async function handleFetch(
       version: WORKER_VERSION,
       features: [...WORKER_FEATURES],
       model: WHISPER_MODEL,
-      extractorConfigured: Boolean(env.EXTRACTOR_URL && env.PUBLIC_BASE_URL),
+      extractorConfigured: extractorConfigured(env),
+      requiresJobToken: Boolean(env.YTSRT_JOB_TOKEN),
       routes: [
         "GET /health",
         "GET /v1/usage",
