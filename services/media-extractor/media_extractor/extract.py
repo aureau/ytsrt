@@ -88,6 +88,26 @@ def probe_duration(path: Path) -> float:
     return float(json.loads(raw)["format"]["duration"])
 
 
+def _youtube_download_error(log_path: Path) -> str:
+    # Keep raw downloader output out of hosted job responses and logs.
+    with log_path.open("rb") as log:
+        size = log.seek(0, 2)
+        log.seek(max(0, size - 16_384))
+        output = log.read().decode("utf-8", errors="replace").lower()
+
+    if "sign in to confirm" in output or "login required" in output:
+        return "YouTube required sign-in for the audio request."
+    if "http error 403" in output:
+        return "YouTube returned HTTP 403 while the extractor requested audio."
+    if "http error 429" in output:
+        return "YouTube rate-limited the audio request (HTTP 429)."
+    if "video unavailable" in output:
+        return "YouTube reported that the video is unavailable."
+    if "requested format is not available" in output:
+        return "YouTube did not offer a supported audio format for this request."
+    return "YouTube audio download failed. The extractor did not recognize the downloader error."
+
+
 def extract_youtube_audio(
     url: str,
     *,
@@ -152,10 +172,7 @@ def extract_youtube_audio(
                 stderr=subprocess.STDOUT,
             )
     except subprocess.CalledProcessError as exc:
-        raise RuntimeError(
-            "youtube download failed after retries; the media URL may be "
-            "temporarily blocked or require authentication"
-        ) from exc
+        raise RuntimeError(_youtube_download_error(log_path)) from exc
 
     info_files = sorted(download_dir.glob("*.info.json"), key=lambda p: p.stat().st_mtime, reverse=True)
     if not info_files:
